@@ -161,7 +161,7 @@ Schema drift occurs when external API providers update payload structures withou
 |                                        |   |                                    |
 |  +----------------------------------+  |   |  • Intelligence Bot (Bot 2):       |
 |  | Entity Metrics &                 |  |   |    NLP Scoring & Surge Alerts      |
-|  | Surge Reconciliation             |  |   |    ---> Channel (#intelligence)    |
+|  | Surge Reconciliation             |  |   |    --> Channel (#intelligence)    |
 |  +----------------+-----------------+  |   |                                    |
 |                   |                    |   |  • Execution & System Bot:         |
 |                   v                    |   |    Bot 1: Executions               |
