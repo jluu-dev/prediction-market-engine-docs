@@ -123,16 +123,16 @@ Schema drift occurs when external API providers update payload structures withou
 ## 9. System Architecture & Telemetry Data Flow
 
 ```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 750, 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
+%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
 flowchart TD
-    EXT["<div style='min-width:660px'><b>External Data Feeds</b><br/>WebSockets & REST Data Interfaces</div>"]
+    EXT["<div style='min-width:740px'><b>External Data Feeds</b><br/>WebSockets & REST Data Interfaces</div>"]
 
     subgraph FAST["Fast-Path Execution Engine (/cmd & /internal)"]
         direction LR
         ING["Market Data<br/>Ingestion Services"] --> RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
     end
 
-    BUS["<div style='min-width:660px; text-align:left'><b>Redpanda Event Bus (9-Topic Topology)</b><br/>• <b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape<br/>• <b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)<br/>• <b>Signals:</b> analytics.signals-raw (7d firehose)<br/>• <b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts</div>"]
+    BUS["<div style='min-width:740px; text-align:left'><b>Redpanda Event Bus (9-Topic Topology)</b><br/>• <b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape<br/>• <b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)<br/>• <b>Signals:</b> analytics.signals-raw (7d firehose)<br/>• <b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts</div>"]
 
     subgraph SLOW["Slow-Path Analytics & Telemetry"]
         direction LR
@@ -150,7 +150,7 @@ flowchart TD
         end
     end
 
-    PG["<div style='min-width:660px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
+    PG["<div style='min-width:740px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
 
     EXT --> ING
     ING -->|"Publishes Ticks, Tape & Triggers"| BUS
