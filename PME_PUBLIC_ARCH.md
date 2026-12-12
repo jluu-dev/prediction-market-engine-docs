@@ -123,7 +123,7 @@ Schema drift occurs when external API providers update payload structures withou
 ## 9. System Architecture & Telemetry Data Flow
 
 ```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 40, 'rankSpacing': 55}}}%%
+%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 45, 'rankSpacing': 55, 'curve': 'stepBefore'}}}%%
 flowchart TD
     EXT["<div style='min-width:740px'><b>External Data Feeds & Venues</b><br/>WebSockets, REST Data Interfaces & Order Execution Endpoints</div>"]
 
@@ -153,18 +153,24 @@ flowchart TD
 
     PG["<div style='min-width:740px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
 
-    EXT <-->|"Ticks In / Orders Out"| FAST
-    ING -->|"1. Publishes Ticks, Tape & Triggers"| BUS
+    %% Top <-> Fast-Path (Left: Inbound Ticks, Right: Outbound Orders)
+    EXT -->|"Ticks In"| ING
+    EXEC -->|"Orders Out"| EXT
 
-    BUS -->|"2. Consumes Ticks & Triggers"| M1
-    M2 -->|"3. Publishes Scored Signals & State"| BUS
+    %% Left Lane: Ingestion -> Bus -> Analytics/NLP -> Bus
+    ING -->|"1. Ticks, Tape & Triggers"| BUS
+    BUS -->|"2. Ticks & Triggers"| M1
+    M2 -->|"3. Scored Signals & State"| BUS
 
-    BUS -->|"4. Consumes Signals & Triggers"| RISK
-    EXEC -->|"5. Publishes Commands & Audit"| BUS
+    %% Center & Right Lanes: Bus -> Risk -> Exec -> Bus
+    BUS -->|"4. Scored Signals"| RISK
+    EXEC -->|"5. Commands & Audit"| BUS
 
-    BUS -->|"Consumes Profiles & Signals"| B2
-    BUS -->|"Consumes Execs & Alerts"| B13
+    %% Telemetry Bot Consumers
+    BUS -->|"Profiles & Signals"| B2
+    BUS -->|"Execs & Alerts"| B13
 
+    %% Persistence
     M2 -->|"Go Archiver Worker + ELT Staging"| PG
 ```
 
