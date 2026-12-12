@@ -131,13 +131,7 @@ flowchart TD
         ING["Market Data<br/>Ingestion Services"] --> RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
     end
 
-    subgraph BUS["Redpanda Event Bus (9-Topic Topology)"]
-        direction TB
-        T1["<b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape"]
-        T2["<b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)"]
-        T3["<b>Signals:</b> analytics.signals-raw (7d firehose)"]
-        T4["<b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts"]
-    end
+    BUS["<div style='text-align:left'><b>Redpanda Event Bus (9-Topic Topology)</b><br/>• <b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape<br/>• <b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)<br/>• <b>Signals:</b> analytics.signals-raw (7d firehose)<br/>• <b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts</div>"]
 
     subgraph SLOW["Slow-Path Analytics & Telemetry"]
         direction LR
@@ -155,16 +149,11 @@ flowchart TD
         end
     end
 
-    subgraph PG["Hot Operational State & Relational Feature Store (PostgreSQL 16)"]
-        direction TB
-        PG1["Raw Event Buffers (JSONB Staging Isolation) · Master Entity Registry (Canonical Identity Mapping)"]
-        PG2["Active Target Entities (Tracking Tiers & Point-in-Time Metrics) · Historical Ledgers (Domain Precursor Records)"]
-        PG3["Operational Order State · Account Positions · Execution Audit Logs"]
-    end
+    PG["<div style='text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
 
     EXT --> ING
     ING -->|"Publishes Ticks, Tape & Triggers"| BUS
-    RISK & EXEC -->|"Publishes Commands & Audit"| BUS
+    EXEC -->|"Publishes Commands & Audit"| BUS
 
     BUS -->|"Consumes Ticks & Triggers"| M1
     BUS -->|"Consumes Profiles & Signals"| B2
