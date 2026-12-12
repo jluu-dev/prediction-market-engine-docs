@@ -141,9 +141,18 @@ flowchart TD
 
     subgraph SLOW["Slow-Path Analytics & Telemetry"]
         direction LR
-        METRICS["<b>Analytics & Metrics Services</b><br/>Entity Metrics & Surge Reconciliation<br/>NLP Sentiment & State Aggregator"]
-        BOT_INTEL["<b>Intelligence Telemetry Bot</b><br/>Bot 2: NLP Scoring<br/>Bot 3: Drift"]
-        BOT_EXEC["<b>Execution & System Bot</b><br/>Bot 1: Execs & DLQ Alerts"]
+        subgraph METRICS["Analytics & Metrics Services"]
+            direction TB
+            M1["Entity Metrics &<br/>Surge Reconciliation"] --> M2["NLP Sentiment &<br/>State Aggregator"]
+        end
+        subgraph BOT_INTEL["Intelligence Telemetry Bot"]
+            direction TB
+            B2["<b>Bot 2:</b> NLP Scoring &<br/>Surge Reconciliation Alerts"] --> CH_INTEL["Notification Channel<br/>(#intelligence)"]
+        end
+        subgraph BOT_EXEC["Execution & System Bot"]
+            direction TB
+            B13["<b>Bot 1:</b> Executions<br/><b>Bot 3:</b> Schema Drift & Alerts"] --> CH_EXEC["Notification Channel<br/>(#execution / #alerts)"]
+        end
     end
 
     subgraph PG["Hot Operational State & Relational Feature Store (PostgreSQL 16)"]
@@ -157,13 +166,11 @@ flowchart TD
     ING -->|"Publishes Ticks, Tape & Triggers"| BUS
     RISK & EXEC -->|"Publishes Commands & Audit"| BUS
 
-    BUS -->|"Consumes Ticks & Triggers"| METRICS
-    BUS -->|"Consumes Profiles & Signals"| BOT_INTEL
-    BUS -->|"Consumes Execs & Alerts"| BOT_EXEC
+    BUS -->|"Consumes Ticks & Triggers"| M1
+    BUS -->|"Consumes Profiles & Signals"| B2
+    BUS -->|"Consumes Execs & Alerts"| B13
 
-    METRICS -->|"Go Archiver Worker + ELT Staging"| PG
-    BOT_INTEL -->|"Operational Telemetry Channel"| PG
-    BOT_EXEC -->|"Alerts Channel"| PG
+    M2 -->|"Go Archiver Worker + ELT Staging"| PG
 ```
 
 ## 10. Stream Ingestion Integrity & Event Idempotency
