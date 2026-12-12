@@ -166,7 +166,7 @@ Schema drift occurs when external API providers update payload structures withou
 |                   |                    |   |  • Execution & System Bot:         |
 |                   v                    |   |    Bot 1: Executions               |
 |  +----------------------------------+  |   |    Bot 3: Schema Drift & Alerts    |
-|  | NLP Sentiment &                  |--+   |    ---> Channel (#execution/#alerts)|
+|  | NLP Sentiment &                  |--+   |    --> Channel (#execution/#alerts)|
 |  | State Aggregator                 |      |                                    |
 |  +----------------+-----------------+      +------------------------------------+
 +-------------------|-------------------------------------------------------------+
