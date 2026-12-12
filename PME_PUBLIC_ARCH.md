@@ -123,52 +123,57 @@ Schema drift occurs when external API providers update payload structures withou
 ## 9. System Architecture & Telemetry Data Flow
 
 ```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 45, 'rankSpacing': 55, 'curve': 'stepBefore'}}}%%
+%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 35, 'rankSpacing': 55, 'curve': 'linear'}}}%%
 flowchart TD
-    EXT["<div style='min-width:740px'><b>External Data Feeds & Venues</b><br/>WebSockets, REST Data Interfaces & Order Execution Endpoints</div>"]
+    EXT["<div style='min-width:780px'><b>External Data Feeds & Venues</b><br/>WebSockets, REST Data Interfaces & Order Execution Endpoints</div>"]
 
     subgraph FAST["Go Fast-Path Ingestion & Execution Engine (/cmd & /internal)"]
         direction LR
-        ING["Market Data<br/>Ingestion Services"]
-        RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
+        ING["<div style='min-width:220px'><b>Market Data</b><br/>Ingestion Services</div>"]
+        RISK["<div style='min-width:220px'><b>Risk Management</b><br/>Guardrail Engine</div>"]
+        EXEC["<div style='min-width:220px'><b>Execution</b><br/>Order Router</div>"]
+        RISK --> EXEC
     end
 
-    BUS["<div style='min-width:740px; text-align:left'><b>Redpanda Event Bus (9-Topic Topology)</b><br/>• <b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape<br/>• <b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)<br/>• <b>Signals:</b> analytics.signals-raw (7d firehose)<br/>• <b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts</div>"]
+    subgraph BUS["Redpanda Event Bus (9-Topic Topology)"]
+        direction LR
+        B_LEFT["<div style='min-width:230px; text-align:left'><b>Metadata, Tape & Signals</b><br/>• core.metadata.events (compact)<br/>• telemetry.raw-ingress<br/>• telemetry.transaction-tape<br/>• analytics.signals-raw (7d)</div>"]
+        B_MID["<div style='min-width:230px; text-align:left'><b>Entity Profiles & Triggers</b><br/>• analytics.anomaly-triggers<br/>  (compact)<br/>• analytics.entity-profiles<br/>  (compact)</div>"]
+        B_RIGHT["<div style='min-width:230px; text-align:left'><b>Execution & Risk Control</b><br/>• execution.commands<br/>• execution.audit-trail<br/>• system.alerts</div>"]
+    end
 
     subgraph SLOW["Slow-Path Analytics, NLP Scoring & Telemetry"]
         direction LR
         subgraph METRICS["Analytics & Metrics Services"]
             direction TB
-            M1["Entity Metrics &<br/>Surge Reconciliation"] --> M2["NLP Sentiment &<br/>State Aggregator"]
+            M1["<div style='min-width:210px'>Entity Metrics &<br/>Surge Reconciliation</div>"] --> M2["<div style='min-width:210px'>NLP Sentiment &<br/>State Aggregator</div>"]
         end
         subgraph BOT_INTEL["Intelligence Telemetry Bot"]
             direction TB
-            B2["<b>Bot 2:</b> NLP Scoring &<br/>Surge Reconciliation Alerts"] --> CH_INTEL["Notification Channel<br/>(#intelligence)"]
+            B2["<div style='min-width:210px'><b>Bot 2:</b> NLP Scoring &<br/>Surge Reconciliation Alerts</div>"] --> CH_INTEL["<div style='min-width:210px'>Notification Channel<br/>(#intelligence)</div>"]
         end
         subgraph BOT_EXEC["Execution & System Bot"]
             direction TB
-            B13["<b>Bot 1:</b> Executions<br/><b>Bot 3:</b> Schema Drift & Alerts"] --> CH_EXEC["Notification Channel<br/>(#execution / #alerts)"]
+            B13["<div style='min-width:210px'><b>Bot 1:</b> Executions<br/><b>Bot 3:</b> Schema Drift & Alerts</div>"] --> CH_EXEC["<div style='min-width:210px'>Notification Channel<br/>(#execution / #alerts)</div>"]
         end
     end
 
-    PG["<div style='min-width:740px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
+    PG["<div style='min-width:780px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
 
-    %% Top <-> Fast-Path (Left: Inbound Ticks, Right: Outbound Orders)
+    %% Left Lane (Ingestion & Analytics)
     EXT -->|"Ticks In"| ING
+    ING -->|"1. Ticks & Tape"| B_LEFT
+    B_LEFT -->|"2. Ticks & Triggers"| M1
+    M2 -->|"3. Scored Signals"| B_MID
+
+    %% Center Lane (Signal -> Risk Guardrails)
+    B_MID -->|"4. Approved Signals"| RISK
+    B_MID -->|"Profiles & Alerts"| B2
+
+    %% Right Lane (Order Execution & Audit)
     EXEC -->|"Orders Out"| EXT
-
-    %% Left Lane: Ingestion -> Bus -> Analytics/NLP -> Bus
-    ING -->|"1. Ticks, Tape & Triggers"| BUS
-    BUS -->|"2. Ticks & Triggers"| M1
-    M2 -->|"3. Scored Signals & State"| BUS
-
-    %% Center & Right Lanes: Bus -> Risk -> Exec -> Bus
-    BUS -->|"4. Scored Signals"| RISK
-    EXEC -->|"5. Commands & Audit"| BUS
-
-    %% Telemetry Bot Consumers
-    BUS -->|"Profiles & Signals"| B2
-    BUS -->|"Execs & Alerts"| B13
+    EXEC -->|"5. Commands & Audit"| B_RIGHT
+    B_RIGHT -->|"Execs & Alerts"| B13
 
     %% Persistence
     M2 -->|"Go Archiver Worker + ELT Staging"| PG
