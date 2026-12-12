@@ -123,18 +123,19 @@ Schema drift occurs when external API providers update payload structures withou
 ## 9. System Architecture & Telemetry Data Flow
 
 ```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
+%%{init: {'flowchart': {'wrappingWidth': 850, 'nodeSpacing': 40, 'rankSpacing': 55}}}%%
 flowchart TD
-    EXT["<div style='min-width:740px'><b>External Data Feeds</b><br/>WebSockets & REST Data Interfaces</div>"]
+    EXT["<div style='min-width:740px'><b>External Data Feeds & Venues</b><br/>WebSockets, REST Data Interfaces & Order Execution Endpoints</div>"]
 
-    subgraph FAST["Fast-Path Execution Engine (/cmd & /internal)"]
+    subgraph FAST["Go Fast-Path Ingestion & Execution Engine (/cmd & /internal)"]
         direction LR
-        ING["Market Data<br/>Ingestion Services"] --> RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
+        ING["Market Data<br/>Ingestion Services"]
+        RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
     end
 
     BUS["<div style='min-width:740px; text-align:left'><b>Redpanda Event Bus (9-Topic Topology)</b><br/>• <b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape<br/>• <b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)<br/>• <b>Signals:</b> analytics.signals-raw (7d firehose)<br/>• <b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts</div>"]
 
-    subgraph SLOW["Slow-Path Analytics & Telemetry"]
+    subgraph SLOW["Slow-Path Analytics, NLP Scoring & Telemetry"]
         direction LR
         subgraph METRICS["Analytics & Metrics Services"]
             direction TB
@@ -152,11 +153,15 @@ flowchart TD
 
     PG["<div style='min-width:740px; text-align:left'><b>Hot Operational State & Relational Feature Store (PostgreSQL 16)</b><br/>• <b>ELT Staging:</b> Raw Event Buffers (JSONB Staging Isolation)<br/>• <b>Canonical & Entity:</b> Master Entity Registry · Active Target Entities (Tracking Tiers & Point-in-Time Metrics)<br/>• <b>Historical Ledgers:</b> Domain Precursor Event Records<br/>• <b>Audit & State:</b> Operational Order State · Account Positions · Execution Audit Logs</div>"]
 
-    EXT --> ING
-    ING -->|"Publishes Ticks, Tape & Triggers"| BUS
-    EXEC -->|"Publishes Commands & Audit"| BUS
+    EXT <-->|"Ticks In / Orders Out"| FAST
+    ING -->|"1. Publishes Ticks, Tape & Triggers"| BUS
 
-    BUS -->|"Consumes Ticks & Triggers"| M1
+    BUS -->|"2. Consumes Ticks & Triggers"| M1
+    M2 -->|"3. Publishes Scored Signals & State"| BUS
+
+    BUS -->|"4. Consumes Signals & Triggers"| RISK
+    EXEC -->|"5. Publishes Commands & Audit"| BUS
+
     BUS -->|"Consumes Profiles & Signals"| B2
     BUS -->|"Consumes Execs & Alerts"| B13
 
