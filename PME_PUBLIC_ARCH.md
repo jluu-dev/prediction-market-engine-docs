@@ -122,63 +122,49 @@ Schema drift occurs when external API providers update payload structures withou
 
 ## 9. System Architecture & Telemetry Data Flow
 
-+-----------------------------------------------------------------------------------+
-|                            EXTERNAL DATA FEEDS                                    |
-|                        (WebSockets & REST Data Interfaces)                        |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|                     FAST-PATH EXECUTION ENGINE (/cmd & /internal)                 |
-|                                                                                   |
-|  +------------------------+      +-----------------------+      +---------------+ |
-|  | Market Data            | ---> | Risk Management       | ---> | Execution     | |
-|  | Ingestion Services     |      | Guardrail Engine      |      | Order Router  | |
-|  +-----------+------------+      +-----------------------+      +-------+-------+ |
-+--------------|----------------------------------------------------------|---------+
-               |                                                          |
-               | Publishes Ticks, Tape & Triggers                         | Publishes Commands & Audit
-               v                                                          v
-+--------------+----------------------------------------------------------+---------+
-|                     REDPANDA EVENT BUS (9-TOPIC TOPOLOGY)                         |
-|                                                                                   |
-|  [Metadata/Tape] • core.metadata.events (compact) • telemetry.raw-ingress         |
-|                  • telemetry.transaction-tape                                     |
-|  [Profiles]      • analytics.anomaly-triggers (compact)                           |
-|                  • analytics.entity-profiles (compact)                            |
-|  [Signals]       • analytics.signals-raw (7d firehose)                            |
-|  [Exec & Risk]   • execution.commands • execution.audit-trail • system.alerts     |
-+--------+---------------------------------+------------------------------+---------+
-         |                                 |                              |
-         | Consumes Ticks & Triggers       | Consumes Profiles/Signals    | Consumes Execs/Alerts
-         v                                 v                              v
-+--------+------------------+    +---------+------------------+ +---------+---------+
-| SLOW-PATH ANALYTICS       |    | INTELLIGENCE TELEMETRY   | | EXECUTION & SYSTEM|
-| & METRICS SERVICES        |    | BOT SERVICE              | | TELEMETRY BOT     |
-|                           |    |                          | |                   |
-| +----------------------+  |    | • Bot 2: NLP Scoring     | | • Bot 1: Execs    |
-| | Entity Metrics Engine|  |    |   & Surge Reconciliation | | • Bot 3: Drift    |
-| +----------+-----------+  |    +------------+-------------+ |   & DLQ Alerts    |
-|            v              |                 |               +---------+---------+
-| +----------------------+  |                 v                         |
-| | NLP Sentiment Scoring|  |    +------------+-------------+           v
-| | & State Aggregator   |  |    | Operational Telemetry    | +---------+---------+
-| +----------+-----------+  |    | Alerts Channel           | | Operational Alerts|
-+------------|--------------+    +--------------------------+ | Channel           |
-             |                                                +-------------------+
-             v (Go Archiver Worker + ELT Staging)
-+------------+----------------------------------------------------------------------+
-| Hot Operational State & Relational Feature Store                                  |
-| (Managed PostgreSQL Engine)                                                       |
-|                                                                                   |
-|  • Raw Event Buffers          (JSONB Staging Isolation)                           |
-|  • Master Entity Registry     (Canonical Identity Mapping)                        |
-|  • Active Target Entities     (Tracking Tiers & Point-in-Time Metrics)            |
-|  • Historical Ledgers         (Domain Precursor Event Records)                    |
-|  • Operational Order State    • Account Positions       • Execution Audit Logs    |
-+-----------------------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    EXT["<b>External Data Feeds</b><br/>WebSockets & REST Data Interfaces"]
 
----
+    subgraph FAST["Fast-Path Execution Engine (/cmd & /internal)"]
+        direction LR
+        ING["Market Data<br/>Ingestion Services"] --> RISK["Risk Management<br/>Guardrail Engine"] --> EXEC["Execution<br/>Order Router"]
+    end
+
+    subgraph BUS["Redpanda Event Bus (9-Topic Topology)"]
+        direction TB
+        T1["<b>Metadata & Tape:</b> core.metadata.events (compact) · telemetry.raw-ingress · telemetry.transaction-tape"]
+        T2["<b>Profiles:</b> analytics.anomaly-triggers (compact) · analytics.entity-profiles (compact)"]
+        T3["<b>Signals:</b> analytics.signals-raw (7d firehose)"]
+        T4["<b>Exec & Risk:</b> execution.commands · execution.audit-trail · system.alerts"]
+    end
+
+    subgraph SLOW["Slow-Path Analytics & Telemetry"]
+        direction LR
+        METRICS["<b>Analytics & Metrics Services</b><br/>Entity Metrics & Surge Reconciliation<br/>NLP Sentiment & State Aggregator"]
+        BOT_INTEL["<b>Intelligence Telemetry Bot</b><br/>Bot 2: NLP Scoring<br/>Bot 3: Drift"]
+        BOT_EXEC["<b>Execution & System Bot</b><br/>Bot 1: Execs & DLQ Alerts"]
+    end
+
+    subgraph PG["Hot Operational State & Relational Feature Store (PostgreSQL 16)"]
+        direction TB
+        PG1["Raw Event Buffers (JSONB Staging Isolation) · Master Entity Registry (Canonical Identity Mapping)"]
+        PG2["Active Target Entities (Tracking Tiers & Point-in-Time Metrics) · Historical Ledgers (Domain Precursor Records)"]
+        PG3["Operational Order State · Account Positions · Execution Audit Logs"]
+    end
+
+    EXT --> ING
+    ING -->|"Publishes Ticks, Tape & Triggers"| BUS
+    RISK & EXEC -->|"Publishes Commands & Audit"| BUS
+
+    BUS -->|"Consumes Ticks & Triggers"| METRICS
+    BUS -->|"Consumes Profiles & Signals"| BOT_INTEL
+    BUS -->|"Consumes Execs & Alerts"| BOT_EXEC
+
+    METRICS -->|"Go Archiver Worker + ELT Staging"| PG
+    BOT_INTEL -->|"Operational Telemetry Channel"| PG
+    BOT_EXEC -->|"Alerts Channel"| PG
+```
 
 ## 10. Stream Ingestion Integrity & Event Idempotency
 
@@ -195,7 +181,6 @@ Schema drift occurs when external API providers update payload structures withou
   - **Short-Term Fingerprint Cache:** Stores active semantic fingerprints with a rolling temporal Time-To-Live (TTL) to drop recurring wire repeats at zero API cost.
   - **Per-Target Event Cooldown Locks:** Once a valid trigger fires an automated order sequence on a specific contract, a temporal state lock prevents subsequent triggers from compounding exposure within a defined cooldown window. Dropped duplicate events emit audit markers to the event bus for full traceability.
 
-  // New section to append at the end of PME_PUBLIC_ARCH.md
 ---
 
 ## 11. Architectural Decision Log (ADR)
